@@ -78,6 +78,22 @@ jobs:
           path: build/toolchain
           key: ${{ steps.tc.outputs.cache-primary-key }}
 
+      - name: Why the build failed (memory, crashes, full logs)
+        if: failure()
+        run: |
+          nproc; lscpu | grep "Model name"; free -h; df -h /
+          sudo dmesg | grep -iE "out of memory|oom-kill|killed process|segfault|general protection|machine check" | tail -n 20 || true
+          mkdir -p logs && chmod a+rwx logs
+          docker run --rm -v "owrt-src-${OWRT_VERSION//./}:/w:ro" -v "$PWD/logs:/l" owrt-sdk-env bash -c "cp /w/*.log /l/" || true
+          ls -la logs
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failed-build-logs
+          path: logs/
+          if-no-files-found: ignore
+
       - name: Build images
         run: |
           pip install --user fdt

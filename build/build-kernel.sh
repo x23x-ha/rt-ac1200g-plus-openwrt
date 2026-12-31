@@ -81,15 +81,23 @@ if ! grep -q "^CONFIG_LOCALMIRROR=\"https://sources.cdn.openwrt.org\"" .config; 
 	echo "CONFIG_LOCALMIRROR=\"https://sources.cdn.openwrt.org\"" >> .config
 	make defconfig >/dev/null
 fi
-# All sources first. A server below 30 KB/s for 20 s is dropped and the next mirror
+# All sources first, with OpenWrt'"'"'s own "make download" minus the package sources. It
+# builds flock and zstd before anything else: without flock two packages with the same
+# source (gcc initial + final) collide, without its zstd sources packed from git get
+# another checksum. A server below 100 KB/s for 20 s is dropped and the next mirror
 # tried; anything still missing is fetched by the build itself, without that limit.
 echo "== sources"
-mkdir -p dl
 SRC="tools/download toolchain/download target/linux/download"
 [ ! -f .toolchain-cached ] || SRC=target/linux/download
-CURL_OPTIONS="--retry 0 --speed-limit 30000 --speed-time 20" \
-	make -k $SRC -j4 >/work/download.log 2>&1 \
-	|| echo "not all sources fetched yet, the build tries again"
+mkdir -p dl
+# up to 3 rounds: a file fails when the main server drops out for a moment and no other has it
+for i in 1 2 3; do
+	CURL_OPTIONS="--retry 0 --speed-limit 100000 --speed-time 20" \
+		make -k download DOWNLOAD_DIRS="$SRC" -j4 >/work/download.log 2>&1 || true
+	grep "ERROR:" /work/download.log || break
+	echo "(round $i of 3; after the last one the build itself tries again)"
+done
+rm -f dl/*.dl dl/*.hash
 du -sh dl
 [ -z "$DOWNLOAD_ONLY" ] || exit 0
 if [ ! -f .toolchain-cached ]; then
