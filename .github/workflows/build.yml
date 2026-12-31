@@ -1,6 +1,9 @@
 name: build
 
 # Manual run: build and keep the files as workflow artifacts.
+# For a new OpenWrt version run it on main first (gh workflow run build): that tests the
+# build without publishing and fills the caches. Tags can only read caches made on main;
+# with them a release skips the tools + toolchain (~2 h). Unused caches go after 7 days.
 # Tag v* (e.g. v25.12.7-1): also publish them as a GitHub release.
 on:
   workflow_dispatch:
@@ -15,6 +18,7 @@ env:
   KVER: 6.12.122
   SDK: openwrt-sdk-25.12.7-bcm53xx-generic_gcc-14.3.0_musl_eabi.Linux-x86_64.tar.zst
   IB: openwrt-imagebuilder-25.12.7-bcm53xx-generic.Linux-x86_64.tar.zst
+  TOOLCHAIN_REV: 1   # raise when build-kernel.sh changes before "saving the toolchain"
 
 jobs:
   build:
@@ -36,11 +40,18 @@ jobs:
           path: build/dl
           key: dl-${{ env.OWRT_VERSION }}
 
+      - name: Restore cached toolchain
+        id: tc
+        uses: actions/cache/restore@v4
+        with:
+          path: build/toolchain
+          key: toolchain-${{ env.OWRT_VERSION }}-r${{ env.TOOLCHAIN_REV }}-${{ hashFiles('build/Dockerfile') }}
+
       - name: Download SDK, ImageBuilder and release config (mirrors, checksums)
         run: |
           mkdir -p build/dl build/out build/images
-          mkdir -p build/out-ht build/out-kernel-fastpath
-          chmod a+rwx build/out build/out-ht build/out-kernel-fastpath build/images   # containers run as uid 1000
+          mkdir -p build/out-ht build/out-kernel-fastpath build/toolchain
+          chmod a+rwx build/toolchain build/out build/out-ht build/out-kernel-fastpath build/images   # containers run as uid 1000
           cd build/dl
           ../fetch.sh "$OWRT_VERSION" "$SDK" "$IB" config.buildinfo
 
@@ -57,8 +68,15 @@ jobs:
       - name: "Build kmod-b43 (802.11n: PR 25922 series + 880/881, firmware 784.2)"
         run: HT=1 FW630=1 build/run-build.sh
 
-      - name: "Build the fast-path kernel + fastpath.ko (patches/kernel-fastpath, fastpath/, 1-2 h)"
-        run: FASTPATH=1 build/build-kernel.sh
+      - name: "Build the fast-path kernel + fastpath.ko (patches/kernel-fastpath, fastpath/; 2.5 h, much less with a cached toolchain)"
+        run: TOOLCHAIN_CACHE=build/toolchain FASTPATH=1 build/build-kernel.sh
+
+      - name: Cache toolchain (also when the kernel failed)
+        if: always() && steps.tc.outputs.cache-hit != 'true' && hashFiles('build/toolchain/toolchain.tar.zst') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: build/toolchain
+          key: ${{ steps.tc.outputs.cache-primary-key }}
 
       - name: Build images
         run: |

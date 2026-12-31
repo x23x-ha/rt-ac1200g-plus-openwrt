@@ -13,6 +13,10 @@
 #     of patches/kernel/*, plus the kmod-fastpath package (fastpath/).
 #
 # DOWNLOAD_ONLY=1: stop after fetching the sources.
+# TOOLCHAIN_CACHE=<dir>: keep the finished tools + toolchain (most of the build time)
+#     there as toolchain.tar.zst, and start from it when it exists. For CI, whose
+#     volumes are always empty. When the steps before "saving the toolchain" change,
+#     raise TOOLCHAIN_REV in .github/workflows/build.yml.
 #
 # Full OpenWrt source build in the Docker volume owrt-src-<version> (~15 GB). The release's
 # config.buildinfo is used with CONFIG_ALL/ALL_NONSHARED off but CONFIG_ALL_KMODS
@@ -27,6 +31,11 @@ if [ "$FASTPATH" = 1 ]; then KP=$H/patches/kernel-fastpath; OUT=$H/build/out-ker
 else KP=$H/patches/kernel; OUT=$H/build/out-kernel; fi
 mkdir -p "$OUT" "$H/build/dl"
 (cd "$H/build/dl" && ../fetch.sh "$V" config.buildinfo)
+TC=()
+if [ -n "${TOOLCHAIN_CACHE:-}" ]; then
+	mkdir -p "$TOOLCHAIN_CACHE"
+	TC=(-v "$(cd "$TOOLCHAIN_CACHE" && pwd):/tc")
+fi
 
 docker run --rm --platform linux/amd64 \
 	-v "owrt-src-${V//./}:/work" \
@@ -34,12 +43,17 @@ docker run --rm --platform linux/amd64 \
 	-v "$KP:/kpatches:ro" \
 	-v "$H/fastpath:/fastpath:ro" \
 	-v "$OUT:/out" \
-	-v "$H/build/dl:/dl:ro" \
+	-v "$H/build/dl:/dl:ro" ${TC[@]+"${TC[@]}"} \
 	-e DOWNLOAD_ONLY="${DOWNLOAD_ONLY:-}" \
 	-e V="$V" -e FASTPATH="$FASTPATH" \
 	owrt-sdk-env bash -c '
 set -euo pipefail
 cd /work
+if [ ! -d openwrt ] && [ -f /tc/toolchain.tar.zst ]; then
+	echo "== tools + toolchain from the cache"
+	zstd -dc /tc/toolchain.tar.zst | tar -xf - && [ -f openwrt/.toolchain-cached ] \
+		|| { echo "!! unusable, building them instead"; rm -rf openwrt /tc/toolchain.tar.zst; }
+fi
 if [ ! -d openwrt ]; then
 	git clone -q --branch v$V --depth 1 https://github.com/openwrt/openwrt.git openwrt
 fi
@@ -67,6 +81,32 @@ if ! grep -q "^CONFIG_LOCALMIRROR=\"https://sources.cdn.openwrt.org\"" .config; 
 	echo "CONFIG_LOCALMIRROR=\"https://sources.cdn.openwrt.org\"" >> .config
 	make defconfig >/dev/null
 fi
+# All sources first. A server below 30 KB/s for 20 s is dropped and the next mirror
+# tried; anything still missing is fetched by the build itself, without that limit.
+echo "== sources"
+mkdir -p dl
+SRC="tools/download toolchain/download target/linux/download"
+[ ! -f .toolchain-cached ] || SRC=target/linux/download
+CURL_OPTIONS="--retry 0 --speed-limit 30000 --speed-time 20" \
+	make -k $SRC -j4 >/work/download.log 2>&1 \
+	|| echo "not all sources fetched yet, the build tries again"
+du -sh dl
+[ -z "$DOWNLOAD_ONLY" ] || exit 0
+if [ ! -f .toolchain-cached ]; then
+	echo "== tools + toolchain (first run: most of the time)"
+	make tools/install toolchain/install -j"$(nproc)" >/work/toolchain.log 2>&1 || { tail -n 40 /work/toolchain.log; exit 1; }
+	if [ -d /tc ] && [ ! -f /tc/toolchain.tar.zst ]; then
+		echo "== saving the toolchain"
+		# the tree without sources and build directories; none of our patches are in it yet
+		touch .toolchain-cached
+		tar -C /work --exclude="openwrt/dl" --exclude="openwrt/feeds/*/.git" \
+			--exclude="openwrt/build_dir/host" --exclude="openwrt/build_dir/toolchain-*" -cf - openwrt \
+			| zstd -q -f -T0 -6 -o /tc/toolchain.tmp && mv /tc/toolchain.tmp /tc/toolchain.tar.zst \
+			|| { echo "!! could not save it, continuing without"; rm -f /tc/toolchain.tmp; }
+		rm -f .toolchain-cached
+		ls -lh /tc
+	fi
+fi
 # the volume is shared between variants: drop the other variant'"'"'s patches first
 for p in 950-net-bgmac-64-byte-tx-dma-bursts.patch 323-net-bgmac-add-a-receive-fast-path-hook.patch 324-net-bgmac-rx-headroom-for-wl.patch; do
 	rm -f "target/linux/bcm53xx/patches-6.12/$p"
@@ -75,18 +115,12 @@ for p in /kpatches/*.patch; do
 	cp "$p" target/linux/bcm53xx/patches-6.12/
 	echo "patch: $(basename "$p")"
 done
-# All sources first. A server below 30 KB/s for 20 s is dropped and the next mirror
-# tried; anything still missing is fetched by the build itself, without that limit.
-echo "== sources"
-CURL_OPTIONS="--retry 0 --speed-limit 30000 --speed-time 20" \
-	make -k tools/download toolchain/download target/linux/download -j4 >/work/download.log 2>&1 \
-	|| echo "not all sources fetched yet, the build tries again"
-du -sh dl
-[ -z "$DOWNLOAD_ONLY" ] || exit 0
-echo "== tools + toolchain (first run: most of the time)"
-make tools/install toolchain/install -j"$(nproc)" >/work/toolchain.log 2>&1 || { tail -n 40 /work/toolchain.log; exit 1; }
 echo "== kernel"
-make target/linux/clean target/linux/compile -j"$(nproc)" V=s >/work/kernel.log 2>&1 || { tail -n 40 /work/kernel.log; exit 1; }
+make target/linux/clean target/linux/compile -j"$(nproc)" V=s >/work/kernel.log 2>&1 || {
+	tail -n 40 /work/kernel.log
+	[ ! -f .toolchain-cached ] || echo "!! built with the cached toolchain; if that is the cause, raise TOOLCHAIN_REV (build.yml)" >&2
+	exit 1
+}
 K=$(ls -d build_dir/target-*/linux-bcm53xx_generic/linux-6.12*)
 for p in /kpatches/*.patch; do
 	grep -q "Applying.*$(basename "$p")" /work/kernel.log || { echo "!! $(basename "$p") was not applied" >&2; exit 1; }

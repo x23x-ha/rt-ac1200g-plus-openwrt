@@ -1,6 +1,7 @@
 # build inputs/outputs (large, reproducible)
 build/dl/
 build/out*/
+build/toolchain/
 *.log
 # firmware images and vendor binaries: may contain passwords / are proprietary
 *.trx
