@@ -12,6 +12,8 @@
 #     (323 bgmac RX hook, includes the 64-byte TX bursts; 324 RX headroom) instead
 #     of patches/kernel/*, plus the kmod-fastpath package (fastpath/).
 #
+# DOWNLOAD_ONLY=1: stop after fetching the sources.
+#
 # Full OpenWrt source build in the Docker volume owrt-src-<version> (~15 GB). The release's
 # config.buildinfo is used with CONFIG_ALL/ALL_NONSHARED off but CONFIG_ALL_KMODS
 # on: kmods select kernel options, and without them the kernel .config (and so the
@@ -23,7 +25,8 @@ V=${OWRT_VERSION:-25.12.7}
 FASTPATH=${FASTPATH:-0}
 if [ "$FASTPATH" = 1 ]; then KP=$H/patches/kernel-fastpath; OUT=$H/build/out-kernel-fastpath
 else KP=$H/patches/kernel; OUT=$H/build/out-kernel; fi
-mkdir -p "$OUT"
+mkdir -p "$OUT" "$H/build/dl"
+(cd "$H/build/dl" && ../fetch.sh "$V" config.buildinfo)
 
 docker run --rm --platform linux/amd64 \
 	-v "owrt-src-${V//./}:/work" \
@@ -31,18 +34,25 @@ docker run --rm --platform linux/amd64 \
 	-v "$KP:/kpatches:ro" \
 	-v "$H/fastpath:/fastpath:ro" \
 	-v "$OUT:/out" \
+	-v "$H/build/dl:/dl:ro" \
+	-e DOWNLOAD_ONLY="${DOWNLOAD_ONLY:-}" \
 	-e V="$V" -e FASTPATH="$FASTPATH" \
 	owrt-sdk-env bash -c '
 set -euo pipefail
 cd /work
 if [ ! -d openwrt ]; then
-	git clone -q --branch v$V --depth 1 https://git.openwrt.org/openwrt/openwrt.git openwrt
+	git clone -q --branch v$V --depth 1 https://github.com/openwrt/openwrt.git openwrt
 fi
 cd openwrt
 git describe --tags 2>/dev/null || true
 if [ ! -f .config.done ]; then
-	./scripts/feeds update -a >/work/feeds.log 2>&1 && ./scripts/feeds install -a >>/work/feeds.log 2>&1
-	curl -fsSL -o .config https://downloads.openwrt.org/releases/$V/targets/bcm53xx/generic/config.buildinfo
+	# the feeds (pinned commits) from GitHub, OpenWrt'"'"'s own mirror of git.openwrt.org
+	export GIT_CONFIG_COUNT=2 \
+		GIT_CONFIG_KEY_0=url.https://github.com/openwrt/.insteadOf GIT_CONFIG_VALUE_0=https://git.openwrt.org/feed/ \
+		GIT_CONFIG_KEY_1=url.https://github.com/openwrt/.insteadOf GIT_CONFIG_VALUE_1=https://git.openwrt.org/project/
+	{ ./scripts/feeds update -a && ./scripts/feeds install -a; } >/work/feeds.log 2>&1 || { tail -n 20 /work/feeds.log; exit 1; }
+	unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_CONFIG_KEY_1 GIT_CONFIG_VALUE_1
+	cat /dl/config.buildinfo > .config
 	sed -i -e "s/^CONFIG_ALL=y/# CONFIG_ALL is not set/" \
 	       -e "s/^CONFIG_ALL_NONSHARED=y/# CONFIG_ALL_NONSHARED is not set/" .config
 	grep -q "^CONFIG_ALL_KMODS=y" .config || echo CONFIG_ALL_KMODS=y >> .config
@@ -65,6 +75,14 @@ for p in /kpatches/*.patch; do
 	cp "$p" target/linux/bcm53xx/patches-6.12/
 	echo "patch: $(basename "$p")"
 done
+# All sources first. A server below 30 KB/s for 20 s is dropped and the next mirror
+# tried; anything still missing is fetched by the build itself, without that limit.
+echo "== sources"
+CURL_OPTIONS="--retry 0 --speed-limit 30000 --speed-time 20" \
+	make -k tools/download toolchain/download target/linux/download -j4 >/work/download.log 2>&1 \
+	|| echo "not all sources fetched yet, the build tries again"
+du -sh dl
+[ -z "$DOWNLOAD_ONLY" ] || exit 0
 echo "== tools + toolchain (first run: most of the time)"
 make tools/install toolchain/install -j"$(nproc)" >/work/toolchain.log 2>&1 || { tail -n 40 /work/toolchain.log; exit 1; }
 echo "== kernel"
@@ -89,4 +107,5 @@ if [ "$FASTPATH" = 1 ]; then
 	cmp -s "$K/.config" "$S/.config" || { echo "!! kernel .config changed by kmod-fastpath" >&2; exit 1; }
 fi
 '
+[ -z "${DOWNLOAD_ONLY:-}" ] || exit 0
 ls -l "$OUT/zImage" && shasum -a 256 "$OUT/zImage"

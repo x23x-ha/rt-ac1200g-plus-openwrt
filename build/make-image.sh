@@ -21,7 +21,6 @@ set -euo pipefail
 H=$(cd "$(dirname "$0")/.." && pwd)
 V=${OWRT_VERSION:-25.12.7}
 KVER=${KVER:-6.12.122}
-URL=https://downloads.openwrt.org/releases/$V/targets/bcm53xx/generic
 IB=openwrt-imagebuilder-$V-bcm53xx-generic.Linux-x86_64.tar.zst
 # HT=1: take the 802.11n module from build/out-ht (HT=1 ./run-build.sh)
 KO=${KO:-$H/build/out${HT:+-ht}/b43-stripped.ko}
@@ -44,8 +43,7 @@ if [ -n "${WL:-}" ]; then
 fi
 mkdir -p "$H/build/dl" "$OUT"
 cd "$H/build/dl"
-[ -f "$IB" ] || curl -fLO "$URL/$IB"
-curl -fsSL "$URL/sha256sums" | grep " \*$IB\$" | sed 's/ \*/  /' | shasum -a 256 -c -
+"$H/build/fetch.sh" "$V" "$IB"
 
 # FILES overlay: copied over the rootfs after the packages are installed
 F=$(mktemp -d); trap 'rm -rf "$F"' EXIT

@@ -14,6 +14,7 @@ env:
   OWRT_VERSION: 25.12.7
   KVER: 6.12.122
   SDK: openwrt-sdk-25.12.7-bcm53xx-generic_gcc-14.3.0_musl_eabi.Linux-x86_64.tar.zst
+  IB: openwrt-imagebuilder-25.12.7-bcm53xx-generic.Linux-x86_64.tar.zst
 
 jobs:
   build:
@@ -28,21 +29,27 @@ jobs:
           docker image prune -af >/dev/null
           df -h /
 
-      - name: Cache downloads
-        uses: actions/cache@v4
+      - name: Restore cached downloads
+        id: dl
+        uses: actions/cache/restore@v4
         with:
           path: build/dl
           key: dl-${{ env.OWRT_VERSION }}
 
-      - name: Download SDK
+      - name: Download SDK, ImageBuilder and release config (mirrors, checksums)
         run: |
           mkdir -p build/dl build/out build/images
           mkdir -p build/out-ht build/out-kernel-fastpath
           chmod a+rwx build/out build/out-ht build/out-kernel-fastpath build/images   # containers run as uid 1000
-          U=https://downloads.openwrt.org/releases/$OWRT_VERSION/targets/bcm53xx/generic
           cd build/dl
-          [ -f "$SDK" ] || curl -fLO "$U/$SDK"
-          curl -fsSL "$U/sha256sums" | grep " \*$SDK\$" | sed 's/ \*/  /' | sha256sum -c -
+          ../fetch.sh "$OWRT_VERSION" "$SDK" "$IB" config.buildinfo
+
+      - name: Cache downloads (also when a later step fails)
+        if: steps.dl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/dl
+          key: dl-${{ env.OWRT_VERSION }}
 
       - name: Build env image
         run: docker build -t owrt-sdk-env build

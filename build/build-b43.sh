@@ -61,7 +61,7 @@ if [ -n "${FW630:-}" ]; then
 	# project on SourceForge (as OpenWrt PR 25922 does), same hash as 25.12's broadcom.mk
 	FWT=dl/broadcom-wl-6.30.163.46.tar.bz2
 	if [ ! -f "$FWT" ]; then
-		curl -fsSL --retry 3 -o "$FWT.tmp" https://downloads.sourceforge.net/project/b43-firmware/broadcom-wl-6.30.163.46.tar.bz2
+		curl -fsSL --retry 5 --speed-limit 20000 --speed-time 20 -o "$FWT.tmp" https://downloads.sourceforge.net/project/b43-firmware/broadcom-wl-6.30.163.46.tar.bz2
 		echo "a07c3b6b277833c7dbe61daa511f908cd66c5e2763eb7a0859abc36cd9335c2d  $FWT.tmp" | sha256sum -c -
 		mv "$FWT.tmp" "$FWT"
 	fi
@@ -82,6 +82,10 @@ if [ -n "${PREPARE_ONLY:-}" ]; then
 	grep -cE "^Applying" /out/prepare.log; exit 0
 fi
 
+# sources first; a server below 30 KB/s for 20 s is dropped for the next mirror
+# (the build itself fetches whatever is still missing, without that limit)
+CURL_OPTIONS="--retry 0 --speed-limit 30000 --speed-time 20" \
+	make -k package/kernel/mac80211/download V=s > /out/download.log 2>&1 || true
 # full log: build/out/make.log on the Mac
 make package/kernel/mac80211/{clean,compile} -j"$(nproc)" V=s > /out/make.log 2>&1 \
 	|| { tail -n 60 /out/make.log; exit 1; }
