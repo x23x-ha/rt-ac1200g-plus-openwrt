@@ -6,9 +6,9 @@ rescue, back to stock and back to OpenWrt. See the README for flashing and
 recovery, and verify the files against `sha256sums`. Only flash the `asus_rt-ac1200g-plus` images on an
 RT-AC1200G+.
 
-## What's new in v25.12.7-2
+## What's new in v25.12.7-3
 
-(v25.12.7-1 has no files: its build stopped at a stalled download.)
+(v25.12.7-1 and -2 have no files: their builds failed.)
 
 - **OpenWrt 25.12.7** (r33553-be3d18fc70): kernel 6.12.122 (was 6.12.112),
   mac80211 6.18.67 (was 6.18.55). See OpenWrt's own release notes for the rest.

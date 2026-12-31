@@ -94,7 +94,14 @@ du -sh dl
 [ -z "$DOWNLOAD_ONLY" ] || exit 0
 if [ ! -f .toolchain-cached ]; then
 	echo "== tools + toolchain (first run: most of the time)"
-	make tools/install toolchain/install -j"$(nproc)" >/work/toolchain.log 2>&1 || { tail -n 40 /work/toolchain.log; exit 1; }
+	toolchain() { make tools/install toolchain/install -j"$(nproc)" V=s >"$1" 2>&1; }
+	errors() { grep -nE "error:|\*\*\* |Killed|No space left" "$1" | tail -n 25 | cut -c1-300 || true; }
+	# hours of work: show the real error and go on from there once before giving up
+	toolchain /work/toolchain.log || {
+		echo "!! failed:"; errors /work/toolchain.log
+		echo "== second try"
+		toolchain /work/toolchain2.log || { errors /work/toolchain2.log; tail -n 40 /work/toolchain2.log; exit 1; }
+	}
 	if [ -d /tc ] && [ ! -f /tc/toolchain.tar.zst ]; then
 		echo "== saving the toolchain"
 		# the tree without sources and build directories; none of our patches are in it yet
