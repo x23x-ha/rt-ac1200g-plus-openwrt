@@ -89,6 +89,8 @@ fi
 echo "== sources"
 SRC="tools/download toolchain/download target/linux/download"
 [ ! -f .toolchain-cached ] || SRC=target/linux/download
+# what the kmod-fastpath step needs besides the kernel (linux-firmware: 670 MB)
+[ "$FASTPATH" != 1 ] || SRC="$SRC package/firmware/linux-firmware/download package/system/apk/download package/utils/lua/download"
 mkdir -p dl
 # up to 3 rounds: a file fails when the main server drops out for a moment and no other has it
 for i in 1 2 3; do
