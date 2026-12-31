@@ -2,14 +2,19 @@
 # Runs inside owrt-sdk-env (see run-build.sh). /work is a Docker volume
 # (case-sensitive), /dl and /patches are read-only bind mounts from the Mac.
 set -euo pipefail
-SDK_TAR=/dl/openwrt-sdk-25.12.6-bcm53xx-generic_gcc-14.3.0_musl_eabi.Linux-x86_64.tar.zst
-OWRT_COMMIT=981c978eff   # r33311-981c978eff = the 25.12.6 release build
+V=${OWRT_VERSION:-25.12.7}
+SDK_TAR=/dl/openwrt-sdk-$V-bcm53xx-generic_gcc-14.3.0_musl_eabi.Linux-x86_64.tar.zst
+case $V in   # the commit each release was built from (version_code in profiles.json)
+25.12.6) OWRT_COMMIT=981c978eff ;;   # r33311
+25.12.7) OWRT_COMMIT=be3d18fc70 ;;   # r33553
+*) echo "!! no release commit known for $V" >&2; exit 1 ;;
+esac
 PATCH=/patches/816-b43-add-2GHz-EPA-TX-gain-table-for-radio-2057-rev14.patch
 
 cd /work
 if [ ! -d sdk ]; then
 	tar --zstd -xf "$SDK_TAR"
-	mv openwrt-sdk-25.12.6-* sdk
+	mv openwrt-sdk-"$V"-* sdk
 fi
 cd sdk
 
@@ -24,7 +29,7 @@ if [ ! -d package/kernel/mac80211 ]; then
 fi
 # our patches: 816+ (clear stale ones first); /patches-extra = optional debug set
 B=package/kernel/mac80211/patches/brcm
-# reset the patch dir to the pristine 25.12.6 one (drops every earlier set,
+# reset the patch dir to the pristine release one (drops every earlier set,
 # restores OpenWrt's own 813 that the HT sets replace)
 rm -rf "$B"
 cp -a /work/owrt/package/kernel/mac80211/patches/brcm "$B"

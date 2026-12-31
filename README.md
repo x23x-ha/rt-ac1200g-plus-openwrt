@@ -154,7 +154,7 @@ stack, on top of OpenWrt's flow offloading.
   fw4 reload`). A fresh install has it off; without it the module does nothing.
 - `cat /proc/fastpath` shows whether it is enabled and its counters.
 - Module and kernel must be built together (`FASTPATH=1 build/build-kernel.sh`);
-  `fastpath-6.12.112.ko` and `zImage-6.12.112-fastpath` are attached to the release.
+  `fastpath-6.12.122.ko` and `zImage-6.12.122-fastpath` are attached to the release.
 - **Uploads** (LAN -> WAN) take the fast path since v25.12.6-7. The kernel marks
   flows that leave through a port outside a bridge (`wan`) as "neighbour"
   flows without MACs; the module now resolves the next hop itself.
@@ -170,6 +170,8 @@ Measured on this router (down / up Mbit/s, three runs):
 | wired PC through NAT | 380/435, 378/414, 411/432 | 819/550, 793/419, 758/536 | 865/638, 814/799, 896/918 |
 | iPhone, 5 GHz (`wl`) | 184/236, 193/263, 196/224 | 232/248, 247/233, 237/257 | 258/303 |
 | iPhone, 2.4 GHz (b43) | unchanged | unchanged | 75/80 |
+
+With OpenWrt 25.12.7 (kernel 6.12.122) the wired result is 836/756, 834/611, 852/862.
 
 The stock ASUS firmware (Broadcom CTF) did about 868/790 wired. The same PC
 connected straight to the upstream router got about 800 up.
@@ -251,12 +253,12 @@ it works on Apple Silicon too).
 
 ```sh
 mkdir -p build/dl && cd build/dl
-curl -LO https://downloads.openwrt.org/releases/25.12.6/targets/bcm53xx/generic/openwrt-sdk-25.12.6-bcm53xx-generic_gcc-14.3.0_musl_eabi.Linux-x86_64.tar.zst
+curl -LO https://downloads.openwrt.org/releases/25.12.7/targets/bcm53xx/generic/openwrt-sdk-25.12.7-bcm53xx-generic_gcc-14.3.0_musl_eabi.Linux-x86_64.tar.zst
 cd .. && docker build --platform linux/amd64 -t owrt-sdk-env .
 ./run-build.sh            # -> build/out/b43-stripped.ko, kmod-b43-*.apk  (~6 min)
 ```
 
-The `.ko` must match the router's kernel exactly (25.12.6: 6.12.112). Install
+The `.ko` must match the router's kernel exactly (25.12.7: 6.12.122). Install
 and test as follows:
 
 - **Test without persisting:** `build/rt-test.sh build/out/b43-stripped.ko`

@@ -20,6 +20,7 @@ GPL_SHA=01114eb1b888fa71115ecdca23d9fa74eaa325adcde6282afe6cc7af2e3e4a3b
 ZIP_SHA=b3f6dbbb810f051fa75855dd925c0eb45225efa1ebdb9d9f743c266b2a1a0093
 BLOB_SHA=5e5393f59494a8e43360fc367424fd6ced799d3d9312a34f7dde7b180945bab1
 OUT=$H/build/out-wl
+V=${OWRT_VERSION:-25.12.7}
 
 check() { # file sha
 	echo "checking $(basename "$1") ..."
@@ -33,7 +34,7 @@ check "$STOCK_ZIP" $ZIP_SHA
 mkdir -p "$OUT"
 
 docker run --rm --platform linux/amd64 \
-	-v owrt-sdk-25126:/work \
+	-v "owrt-sdk-${V//./}:/work" \
 	-v "$(cd "$(dirname "$GPL_TAR")" && pwd)/$(basename "$GPL_TAR"):/in/gpl.tar.gz:ro" \
 	-v "$(cd "$(dirname "$STOCK_ZIP")" && pwd)/$(basename "$STOCK_ZIP"):/in/stock.zip:ro" \
 	-v "$H/wl/src:/src:ro" \
@@ -44,7 +45,7 @@ docker run --rm --platform linux/amd64 \
 set -euo pipefail
 M=c1200v2_us/boards/model_brcm_bcm470x/sdk/linux-2.6.36-router-9.10.178.50/main
 KDIR=$(ls -d /work/sdk/build_dir/target-*/linux-bcm53xx_generic/linux-6.12* 2>/dev/null | head -1)
-[ -n "$KDIR" ] || { echo "!! no SDK in the owrt-sdk-25126 volume: run build/run-build.sh once first" >&2; exit 1; }
+[ -n "$KDIR" ] || { echo "!! no SDK in the owrt-sdk-* volume: run build/run-build.sh once first" >&2; exit 1; }
 
 # 1. the GPL drop: only the paths the build needs (case-sensitive volume, not macOS)
 if [ ! -f /work/c1200gpl/$M/src/wl/linux/wl_apsta.o ]; then

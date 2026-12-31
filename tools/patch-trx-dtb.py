@@ -24,8 +24,10 @@ port fix is then skipped).
 How: TRX = lzma(zImage + appended DTB) at offset[0], squashfs rootfs at offset[1].
 The kernel blob is decompressed, the DTB patched, re-compressed with the same
 LZMA1 properties as OpenWrt's lzma-d16 (header with known size, no end marker),
-and everything from the rootfs offset on is kept byte-for-byte. Fails if the new
-kernel would no longer fit before the original rootfs offset.
+and everything from the rootfs offset on is kept byte-for-byte. If the new kernel
+no longer fits before the original rootfs offset, the image is laid out again like
+OpenWrt's trx-serial (otrx: rootfs at the next 1 KiB, the 0xdeadc0de fs mark at the
+next 64 KiB: sysupgrade appends the kept config there).
 
 Usage: patch-trx-dtb.py input.trx output.trx
        patch-trx-dtb.py --zimage NEW_ZIMAGE input.trx output.trx
@@ -122,6 +124,33 @@ def parse_trx(d: bytes):
     if o2 != 0:
         sys.exit("unexpected third TRX partition")
     return ver, o0, o1
+
+
+FS_MARK = b"\xde\xad\xc0\xde"
+
+
+def layout(ver: int, k: bytes, rootfs: bytes, mark: bytes) -> bytes:
+    """otrx create -f KERNEL -a 1024 -f ROOTFS -a 0x10000 -A FS_MARK"""
+    img = bytearray(28) + k
+    img += bytes(-len(img) % 1024)
+    o1 = len(img)
+    img += rootfs
+    img += bytes(-len(img) % 0x10000)
+    img += mark
+    struct.pack_into("<IIIHH3I", img, 0, TRX_MAGIC, len(img), 0, 0, ver, 28, o1, 0)
+    struct.pack_into("<I", img, 8, zlib.crc32(bytes(img[12:])) ^ 0xFFFFFFFF)
+    return bytes(img)
+
+
+def split_rootfs(d: bytes, o1: int):
+    """squashfs (bytes_used of its superblock) and the fs mark behind it"""
+    if d[o1:o1 + 4] != b"hsqs":
+        sys.exit("rootfs is not squashfs")
+    end = o1 + struct.unpack_from("<Q", d, o1 + 40)[0]
+    m = end + -end % 0x10000
+    if d[m:m + 4] != FS_MARK or any(d[end:m]):
+        sys.exit("no fs mark at the 64 KiB boundary after the squashfs")
+    return d[o1:end], d[m:]
 
 
 def split_kernel(k: bytes):
@@ -238,18 +267,23 @@ def main():
         new_dtb = t.to_dtb(version=17)
 
     new_k = lzma_alone(zimage + new_dtb, lc, lp, pb, dict_size)
-    kpad = (-(28 + len(new_k))) % 1024
-    if 28 + len(new_k) + kpad > o1:
-        sys.exit(f"patched kernel no longer fits before rootfs at {o1:#x}")
-    body = new_k + bytes(o1 - 28 - len(new_k)) + d[o1:]
-    img = bytearray(struct.pack("<IIIHH3I", TRX_MAGIC, 28 + len(body), 0, 0, ver, 28, o1, 0) + body)
-    struct.pack_into("<I", img, 8, zlib.crc32(bytes(img[12:])) ^ 0xFFFFFFFF)
+    if 28 + len(new_k) <= o1:
+        body = new_k + bytes(o1 - 28 - len(new_k)) + d[o1:]
+        img = bytearray(struct.pack("<IIIHH3I", TRX_MAGIC, 28 + len(body), 0, 0, ver, 28, o1, 0) + body)
+        struct.pack_into("<I", img, 8, zlib.crc32(bytes(img[12:])) ^ 0xFFFFFFFF)
+        img = bytes(img)
+    else:
+        img = layout(ver, new_k, *split_rootfs(d, o1))
+        print(f"kernel {28 + len(new_k) - o1} bytes too big for rootfs at {o1:#x}: laid out again")
 
     # self-check: valid TRX, rootfs untouched, kernel decompresses to zImage + patched DTB
-    img = bytes(img)
-    parse_trx(img)
-    z2, dtb2, _ = split_kernel(img[28:o1])
-    assert z2 == zimage and dtb2 == new_dtb and img[o1:] == d[o1:]
+    _, _, n1 = parse_trx(img)
+    z2, dtb2, _ = split_kernel(img[28:n1])
+    assert z2 == zimage and dtb2 == new_dtb
+    if n1 == o1:
+        assert img[o1:] == d[o1:]
+    else:
+        assert n1 % 1024 == 0 and split_rootfs(img, n1) == split_rootfs(d, o1)
     t2 = fdt.parse_dtb(dtb2)
     assert t2.get_node(f"{SW}/port@5").get_property("status").value == "disabled"
     assert t2.get_property("model").value == MODEL

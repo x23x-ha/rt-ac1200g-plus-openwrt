@@ -1,5 +1,5 @@
 #!/bin/bash
-# The OpenWrt 25.12.6 bcm53xx kernel with patches/kernel/* (bgmac: 64-byte TX
+# The OpenWrt (OWRT_VERSION, default 25.12.7) bcm53xx kernel with patches/kernel/* (bgmac: 64-byte TX
 # DMA bursts). Without it the BCM53573's gmac corrupts forwarded frames: UDP
 # checksum errors and truncated packets on the receiver, mostly for Wi-Fi uploads
 # through the router, but wired forwarding too. Open source; the result works
@@ -12,22 +12,22 @@
 #     (323 bgmac RX hook, includes the 64-byte TX bursts; 324 RX headroom) instead
 #     of patches/kernel/*, plus the kmod-fastpath package (fastpath/).
 #
-# Full OpenWrt source build in the Docker volume owrt-src (~15 GB). The release's
+# Full OpenWrt source build in the Docker volume owrt-src-<version> (~15 GB). The release's
 # config.buildinfo is used with CONFIG_ALL/ALL_NONSHARED off but CONFIG_ALL_KMODS
 # on: kmods select kernel options, and without them the kernel .config (and so the
 # module ABI) would differ from the release. The script checks that the result's
 # .config is identical to the SDK's, so the release's kmods still load.
 set -euo pipefail
 H=$(cd "$(dirname "$0")/.." && pwd)
-V=${OWRT_VERSION:-25.12.6}
+V=${OWRT_VERSION:-25.12.7}
 FASTPATH=${FASTPATH:-0}
 if [ "$FASTPATH" = 1 ]; then KP=$H/patches/kernel-fastpath; OUT=$H/build/out-kernel-fastpath
 else KP=$H/patches/kernel; OUT=$H/build/out-kernel; fi
 mkdir -p "$OUT"
 
 docker run --rm --platform linux/amd64 \
-	-v owrt-src:/work \
-	-v owrt-sdk-25126:/sdk:ro \
+	-v "owrt-src-${V//./}:/work" \
+	-v "owrt-sdk-${V//./}:/sdk:ro" \
 	-v "$KP:/kpatches:ro" \
 	-v "$H/fastpath:/fastpath:ro" \
 	-v "$OUT:/out" \

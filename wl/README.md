@@ -21,7 +21,7 @@ contains Broadcom's code, which you may not pass on.
 This work builds on the Archer C1200 v2 port by Vygis1
 (https://github.com/Vygis1/archer-c1200-v2-openwrt, GPL-2.0): the shim, the
 netifd driver and the iwinfo backend come from there, adapted to this board and
-to OpenWrt 25.12.6.
+to OpenWrt 25.12.7.
 
 ## Build
 
@@ -40,7 +40,7 @@ build/build-kernel.sh                   # recommended: bgmac fix, see below (1-2
 
 HT=1 build/run-build.sh                 # the fallback b43 module, if not built yet
 WL=1 HT=1 ZIMAGE=build/out-kernel/zImage build/make-image.sh
-# -> build/images/openwrt-25.12.6-asus_rt-ac1200g-plus-squashfs-wl.trx
+# -> build/images/openwrt-25.12.7-asus_rt-ac1200g-plus-squashfs-wl.trx
 ```
 
 **Kernel (`build/build-kernel.sh`):** the SoC's gmac corrupts forwarded frames

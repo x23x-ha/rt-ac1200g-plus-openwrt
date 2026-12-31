@@ -1,4 +1,4 @@
-OpenWrt 25.12.6 for the ASUS RT-AC1200G+, with **802.11n (HT20) on 2.4 GHz**.
+OpenWrt 25.12.7 for the ASUS RT-AC1200G+, with **802.11n (HT20) on 2.4 GHz**.
 
 **Pre-release:** tested on one router: fresh install with defaults (LuCI, LAN,
 2.4 GHz WPA2, USB, LEDs), sysupgrade with settings kept, reset button, CFE
@@ -6,7 +6,27 @@ rescue, back to stock and back to OpenWrt. See the README for flashing and
 recovery, and verify the files against `sha256sums`. Only flash the `asus_rt-ac1200g-plus` images on an
 RT-AC1200G+.
 
-## What's new in v25.12.6-7
+## What's new in v25.12.7-1
+
+- **OpenWrt 25.12.7** (r33553-be3d18fc70): kernel 6.12.122 (was 6.12.112),
+  mac80211 6.18.67 (was 6.18.55). See OpenWrt's own release notes for the rest.
+- The b43, bgmac and fast-path patches are the same as in v25.12.6-7, rebuilt for
+  the new kernel. They apply without changes.
+- `tools/patch-trx-dtb.py`: if the patched kernel no longer fits before the root
+  filesystem, the image is laid out again the way OpenWrt's `otrx` does it
+  (it stopped with an error before).
+- `wl/` (5 GHz, build it yourself): OpenWrt's own `mac80211.sh` saved there is
+  now the 25.12.7 one.
+- Measured on the author's router the same day, down / up Mbit/s, median of three
+  runs, 25.12.6 -> 25.12.7: wired PC through NAT 795/409 -> 836/756, iPhone
+  2.4 GHz 47/40 -> 59/35, iPhone 5 GHz (`wl`, not in these images) 276/302 ->
+  243/306. Three runs each and a wide spread: read it as "about the same". A second
+  wired PC showed no change in upload (624 -> 634).
+- Tested on the author's router with an image built from the same patches (it also
+  has the `wl` driver): sysupgrade from 25.12.6 with settings kept, and a restart.
+  The release images themselves were not fresh-installed.
+
+## v25.12.6-7
 
 - **Uploads now take the NAT fast path.** Flows out of `wan` (not in a bridge)
   are "neighbour" flows in the kernel's flowtable, without MACs; `fastpath.ko`

@@ -2,7 +2,7 @@
 # Optional: libiwinfo with the Broadcom "wl" backend, so LuCI and `ubus call
 # iwinfo` show the wl radios (channel, mode, bitrate, encryption, clients).
 # OpenWrt builds libiwinfo with BACKENDS="nl80211" only; this is the same
-# version (the one in 25.12.6) with BACKENDS="nl80211 wl" and the fixes from
+# version (the one in the release) with BACKENDS="nl80211 wl" and the fixes from
 # the Archer C1200 v2 port (wl/iwinfo/200-wl-backend-fixes.patch). Open source.
 #
 #   wl/build-iwinfo.sh   -> build/out-iwinfo/libiwinfo.so.20230701
@@ -12,19 +12,18 @@
 set -euo pipefail
 H=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$H/build/out-iwinfo
-BASE=64900e756efa667774214f9c6b17c113222e01f7   # the 25.12.6 SDK's base feed (feeds.conf.default)
+V=${OWRT_VERSION:-25.12.7}
 mkdir -p "$OUT"
 
 docker run --rm --platform linux/amd64 \
-	-v owrt-sdk-25126:/work \
+	-v "owrt-sdk-${V//./}:/work" \
 	-v "$H/wl/iwinfo:/p:ro" \
 	-v "$OUT:/out" \
-	-e BASE=$BASE \
 	owrt-sdk-env bash -c '
 set -euo pipefail
 cd /work/sdk
 ./scripts/feeds update base >/work/iwinfo-feeds.log 2>&1
-grep -q "$BASE" feeds.conf.default || { echo "!! SDK base feed is not $BASE" >&2; exit 1; }
+grep -E "^src-git.* base " feeds.conf.default   # pinned to the release commit by the SDK
 # the package from the base feed (same commit as the release), as a local copy
 # (Makefile + the OpenWrt patch 100-multi_radio; ours goes on top as 200)
 D=package/iwinfo

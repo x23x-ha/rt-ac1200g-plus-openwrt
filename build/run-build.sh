@@ -1,6 +1,6 @@
 #!/bin/bash
-# Build kmod-b43 with the gain-table patch in the 25.12.6 SDK.
-# SDK + build tree live in the Docker volume owrt-sdk-25126 (case-sensitive).
+# Build kmod-b43 with the gain-table patch in the release SDK (OWRT_VERSION, default 25.12.7).
+# SDK + build tree live in the Docker volume owrt-sdk-<version> (case-sensitive).
 #   ./run-build.sh          -> build/out/        (816 only: the real fix)
 #   DEBUG=1 ./run-build.sh  -> build/out-debug/  (816 + patches/mac80211/brcm-debug/*)
 #   TSSI=1 ./run-build.sh   -> build/out-tssi/   (clean set + patches/mac80211/brcm-tssi/*)
@@ -9,6 +9,7 @@
 #   PREPARE_ONLY=1 ...      apply the patches only (conflict check, ~1 min)
 set -euo pipefail
 H=$(cd "$(dirname "$0")/.." && pwd)
+V=${OWRT_VERSION:-25.12.7}
 OUT=$H/build/out
 EXTRA=()
 if [ -n "${DEBUG:-}" ]; then
@@ -30,7 +31,8 @@ if [ -n "${SKIP_816:-}" ]; then   # stock tables + debug: build/out-debug-stock/
 fi
 mkdir -p "$OUT" "$H/build/dl"   # before Docker mounts it (else Docker creates it as root)
 docker run --rm --platform linux/amd64 \
-	-v owrt-sdk-25126:/work \
+	-v "owrt-sdk-${V//./}:/work" \
+	-e OWRT_VERSION="$V" \
 	-v "$H/build/dl:/dl:ro" \
 	-v "$PATCHES:/patches:ro" \
 	-e PREPARE_ONLY="${PREPARE_ONLY:-}" -e FW630="${FW630:-}" \

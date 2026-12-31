@@ -19,8 +19,8 @@
 # for tools/patch-trx-dtb.py (PYTHON=... to pick the interpreter).
 set -euo pipefail
 H=$(cd "$(dirname "$0")/.." && pwd)
-V=${OWRT_VERSION:-25.12.6}
-KVER=${KVER:-6.12.112}
+V=${OWRT_VERSION:-25.12.7}
+KVER=${KVER:-6.12.122}
 URL=https://downloads.openwrt.org/releases/$V/targets/bcm53xx/generic
 IB=openwrt-imagebuilder-$V-bcm53xx-generic.Linux-x86_64.tar.zst
 # HT=1: take the 802.11n module from build/out-ht (HT=1 ./run-build.sh)

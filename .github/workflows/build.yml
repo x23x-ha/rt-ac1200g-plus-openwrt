@@ -1,7 +1,7 @@
 name: build
 
 # Manual run: build and keep the files as workflow artifacts.
-# Tag v* (e.g. v25.12.6-1): also publish them as a GitHub release.
+# Tag v* (e.g. v25.12.7-1): also publish them as a GitHub release.
 on:
   workflow_dispatch:
   push:
@@ -11,9 +11,9 @@ permissions:
   contents: write
 
 env:
-  OWRT_VERSION: 25.12.6
-  KVER: 6.12.112
-  SDK: openwrt-sdk-25.12.6-bcm53xx-generic_gcc-14.3.0_musl_eabi.Linux-x86_64.tar.zst
+  OWRT_VERSION: 25.12.7
+  KVER: 6.12.122
+  SDK: openwrt-sdk-25.12.7-bcm53xx-generic_gcc-14.3.0_musl_eabi.Linux-x86_64.tar.zst
 
 jobs:
   build:

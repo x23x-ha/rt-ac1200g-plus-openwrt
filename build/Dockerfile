@@ -1,4 +1,4 @@
-# Build env for the OpenWrt 25.12.6 SDK (x86_64 binaries -> run with --platform linux/amd64)
+# Build env for the OpenWrt 25.12 SDK (x86_64 binaries -> run with --platform linux/amd64)
 FROM debian:12
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       build-essential gawk gettext git libncurses-dev libssl-dev zlib1g-dev \
