@@ -3,7 +3,8 @@ name: build
 # Manual run: build and keep the files as workflow artifacts.
 # For a new OpenWrt version run it on main first (gh workflow run build): that tests the
 # build without publishing and fills the caches. Tags can only read caches made on main;
-# with them a release skips the tools + toolchain (~2 h). Unused caches go after 7 days.
+# with them a release skips the tools + toolchain (~2 h). The toolchain is cached as soon
+# as it is built, before the kernel. Unused caches go after 7 days.
 # Tag v* (e.g. v25.12.7-1): also publish them as a GitHub release.
 on:
   workflow_dispatch:
@@ -68,15 +69,22 @@ jobs:
       - name: "Build kmod-b43 (802.11n: PR 25922 series + 880/881, firmware 784.2)"
         run: HT=1 FW630=1 build/run-build.sh
 
-      - name: "Build the fast-path kernel + fastpath.ko (patches/kernel-fastpath, fastpath/; 2.5 h, much less with a cached toolchain)"
-        run: TOOLCHAIN_CACHE=build/toolchain FASTPATH=1 build/build-kernel.sh
+      - name: Build the toolchain (only without a cached one, ~2.3 h)
+        if: steps.tc.outputs.cache-hit != 'true'
+        run: |
+          TOOLCHAIN_ONLY=1 TOOLCHAIN_CACHE=build/toolchain build/build-kernel.sh
+          # the kernel step then starts from the saved toolchain, as in every later run
+          [ ! -f build/toolchain/toolchain.tar.zst ] || docker volume rm "owrt-src-${OWRT_VERSION//./}"
 
-      - name: Cache toolchain (also when the kernel failed)
-        if: always() && steps.tc.outputs.cache-hit != 'true' && hashFiles('build/toolchain/toolchain.tar.zst') != ''
+      - name: Cache toolchain (before the kernel)
+        if: steps.tc.outputs.cache-hit != 'true' && hashFiles('build/toolchain/toolchain.tar.zst') != ''
         uses: actions/cache/save@v4
         with:
           path: build/toolchain
           key: ${{ steps.tc.outputs.cache-primary-key }}
+
+      - name: "Build the fast-path kernel + fastpath.ko (patches/kernel-fastpath, fastpath/; ~25 min)"
+        run: TOOLCHAIN_CACHE=build/toolchain FASTPATH=1 build/build-kernel.sh
 
       - name: Why the build failed (memory, crashes, full logs)
         if: failure()

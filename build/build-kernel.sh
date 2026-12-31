@@ -17,6 +17,7 @@
 #     there as toolchain.tar.zst, and start from it when it exists. For CI, whose
 #     volumes are always empty. When the steps before "saving the toolchain" change,
 #     raise TOOLCHAIN_REV in .github/workflows/build.yml.
+# TOOLCHAIN_ONLY=1: stop after the toolchain (CI uploads its cache before the kernel).
 #
 # Full OpenWrt source build in the Docker volume owrt-src-<version> (~15 GB). The release's
 # config.buildinfo is used with CONFIG_ALL/ALL_NONSHARED off but CONFIG_ALL_KMODS
@@ -44,7 +45,7 @@ docker run --rm --platform linux/amd64 \
 	-v "$H/fastpath:/fastpath:ro" \
 	-v "$OUT:/out" \
 	-v "$H/build/dl:/dl:ro" ${TC[@]+"${TC[@]}"} \
-	-e DOWNLOAD_ONLY="${DOWNLOAD_ONLY:-}" \
+	-e DOWNLOAD_ONLY="${DOWNLOAD_ONLY:-}" -e TOOLCHAIN_ONLY="${TOOLCHAIN_ONLY:-}" \
 	-e V="$V" -e FASTPATH="$FASTPATH" \
 	owrt-sdk-env bash -c '
 set -euo pipefail
@@ -124,6 +125,7 @@ if [ ! -f .toolchain-cached ]; then
 		ls -lh /tc
 	fi
 fi
+[ -z "$TOOLCHAIN_ONLY" ] || exit 0
 # the volume is shared between variants: drop the other variant'"'"'s patches first
 for p in 950-net-bgmac-64-byte-tx-dma-bursts.patch 323-net-bgmac-add-a-receive-fast-path-hook.patch 324-net-bgmac-rx-headroom-for-wl.patch; do
 	rm -f "target/linux/bcm53xx/patches-6.12/$p"
@@ -158,5 +160,5 @@ if [ "$FASTPATH" = 1 ]; then
 	cmp -s "$K/.config" "$S/.config" || { echo "!! kernel .config changed by kmod-fastpath" >&2; exit 1; }
 fi
 '
-[ -z "${DOWNLOAD_ONLY:-}" ] || exit 0
+[ -z "${DOWNLOAD_ONLY:-}${TOOLCHAIN_ONLY:-}" ] || exit 0
 ls -l "$OUT/zImage" && shasum -a 256 "$OUT/zImage"
